@@ -1,0 +1,11 @@
+# Core dependencies
+beautifulsoup4==4.13.4
+soupsieve==2.7
+typing_extensions==4.14.1
+
+# Web interface
+flask>=2.0.0
+
+# Development and testing
+pytest>=7.0.0
+pytest-cov>=4.0.0
