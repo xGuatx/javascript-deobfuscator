@@ -252,7 +252,7 @@ def main() -> int:
     for filename, decoded, result in results:
         # Determine output path
         if args.output:
-            if len(results) > 1:
+            if len(args.input_files) > 1:
                 # Multiple files - output is a directory
                 os.makedirs(args.output, exist_ok=True)
                 base = os.path.basename(filename)
@@ -272,7 +272,7 @@ def main() -> int:
 
             # Generate report if requested
             if args.report and result:
-                report_path = output_path.replace('.js', '_report.txt')
+                report_path = os.path.splitext(output_path)[0] + '_report.txt'
                 with open(report_path, 'w', encoding='utf-8') as f:
                     f.write(result.generate_report())
                 logger.info(f"Report written to: {report_path}")

@@ -1,7 +1,7 @@
 # Core dependencies
-beautifulsoup4==4.13.4
-soupsieve==2.7
-typing_extensions==4.14.1
+beautifulsoup4==4.15.0
+soupsieve==4.1.6
+typing_extensions==4.16.0
 
 # Web interface
 flask>=2.0.0

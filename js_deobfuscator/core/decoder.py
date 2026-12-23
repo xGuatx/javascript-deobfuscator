@@ -3,9 +3,9 @@ Moteur de décodage principal qui coordonne tous les décodeurs
 """
 
 import logging
+import threading
 import time
 from typing import List, Dict, Any, Optional, Type
-from concurrent.futures import ThreadPoolExecutor, TimeoutError
 import importlib
 import pkgutil
 
@@ -33,6 +33,7 @@ class DecoderEngine:
         self.logger = logging.getLogger(__name__)
         self.timeout = timeout
         self.decoders: List[BaseDecoder] = []
+        self.forced = False  # True si l'utilisateur a choisi les décodeurs
         self.load_decoders()
     
     def load_decoders(self):
@@ -92,7 +93,7 @@ class DecoderEngine:
         Args:
             decoder: Instance du décodeur à ajouter
         """
-        if decoder not in self.decoders:
+        if decoder.name not in [d.name for d in self.decoders]:
             self.decoders.append(decoder)
             self.logger.debug(f"Décodeur ajouté: {decoder.name}")
     
@@ -113,17 +114,20 @@ class DecoderEngine:
         Args:
             decoder_names: Liste des noms de décodeurs à utiliser
         """
-        available_decoders = {d.name: d for d in self.decoders}
+        # Accepter le nom complet (XOR_Decoder) ou court (xor)
+        available_decoders = {d.name.lower().replace('_decoder', ''): d for d in self.decoders}
         selected_decoders = []
         
         for name in decoder_names:
-            if name in available_decoders:
-                selected_decoders.append(available_decoders[name])
+            key = name.lower().replace('_decoder', '')
+            if key in available_decoders:
+                selected_decoders.append(available_decoders[key])
             else:
                 self.logger.warning(f"Décodeur non trouvé: {name}")
         
         if selected_decoders:
             self.decoders = selected_decoders
+            self.forced = True
             self.logger.info(f"Décodeurs sélectionnés: {[d.name for d in self.decoders]}")
         else:
             self.logger.warning("Aucun décodeur valide sélectionné, utilisation de tous les décodeurs")
@@ -160,7 +164,8 @@ class DecoderEngine:
                 
                 analysis['confidence_scores'][decoder.name] = confidence
                 
-                if can_decode and confidence > 0.3:  # Seuil de confiance minimum
+                # Seuil de confiance minimum, sauf si le décodeur a été choisi explicitement
+                if can_decode and (confidence >= 0.3 or self.forced):
                     analysis['decoder_recommendations'].append({
                         'name': decoder.name,
                         'confidence': confidence,
@@ -246,17 +251,23 @@ class DecoderEngine:
         Returns:
             Résultat du décodage
         """
-        with ThreadPoolExecutor(max_workers=1) as executor:
-            future = executor.submit(decoder.decode, content)
-            
-            try:
-                result = future.result(timeout=self.timeout)
-                return result
-            
-            except TimeoutError:
-                result = DecodingResult()
-                result.error = f"Timeout ({self.timeout}s) atteint pour {decoder.name}"
-                return result
+        # Thread démon : un décodeur bloqué ne doit pas retenir le programme
+        results = []
+        worker = threading.Thread(
+            target=lambda: results.append(decoder.decode(content)), daemon=True
+        )
+        worker.start()
+        worker.join(self.timeout)
+        
+        if results:
+            return results[0]
+        
+        result = DecodingResult()
+        if worker.is_alive():
+            result.error = f"Timeout ({self.timeout}s) atteint pour {decoder.name}"
+        else:
+            result.error = f"Erreur interne de {decoder.name}"
+        return result
     
     def decode_with_multiple_decoders(self, content: str) -> List[DecodingResult]:
         """

@@ -89,7 +89,7 @@ class IOCExtractor:
 
     # Windows file path
     WINDOWS_PATH_PATTERN = re.compile(
-        r'[A-Za-z]:\\(?:[^\\/:*?"<>|\r\n]+\\)*[^\\/:*?"<>|\r\n]*',
+        r'\b[A-Za-z]:\\{1,2}(?:[^\\/:*?"\'<>|\r\n]+\\{1,2})*[^\\/:*?"\'<>|\r\n]*',
         re.IGNORECASE
     )
 

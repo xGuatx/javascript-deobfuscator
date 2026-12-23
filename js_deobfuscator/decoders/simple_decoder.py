@@ -33,7 +33,7 @@ class SimpleDecoder(BaseDecoder):
             if re.search(pattern, content, re.IGNORECASE):
                 matches += 1
         
-        return matches >= 2
+        return matches >= 2 or self._has_escapes(content)
     
     def get_confidence(self, content: str) -> float:
         """Calcule le niveau de confiance pour ce décodeur"""
@@ -54,7 +54,31 @@ class SimpleDecoder(BaseDecoder):
         document_write = re.findall(r"document\.write", content, re.IGNORECASE)
         confidence_factors.append(min(len(document_write) / 2, 1.0))
         
-        return sum(confidence_factors) / len(confidence_factors)
+        confidence = sum(confidence_factors) / len(confidence_factors)
+        if self._has_escapes(content):
+            confidence = max(confidence, 0.5)
+        return confidence
+    
+    # Séquences \\xNN et \\uNNNN (un antislash déjà échappé n'en est pas une)
+    ESCAPE_PATTERN = re.compile(r'(\\\\)|\\x([0-9a-fA-F]{2})|\\u([0-9a-fA-F]{4})')
+    
+    def _has_escapes(self, content: str) -> bool:
+        """Vérifie la présence de séquences d'échappement \\xNN ou \\uNNNN"""
+        return len(re.findall(r'\\x[0-9a-fA-F]{2}|\\u[0-9a-fA-F]{4}', content)) >= 3
+    
+    def _decode_escapes(self, content: str) -> str:
+        """Remplace les séquences d'échappement par les caractères imprimables"""
+        def replace(match):
+            code = match.group(2) or match.group(3)
+            if not code:
+                return match.group(0)
+            char = chr(int(code, 16))
+            # Garder ce qui casserait la chaîne : guillemets, antislash, contrôles
+            if not char.isprintable() or char in '"\'`\\':
+                return match.group(0)
+            return char
+        
+        return self.ESCAPE_PATTERN.sub(replace, content)
     
     def get_priority(self) -> int:
         """Priorité moyenne pour ce décodeur"""
@@ -73,18 +97,25 @@ class SimpleDecoder(BaseDecoder):
             result.add_step("Analyse", "Analyse du contenu d'entrée")
             
             # Étape 1: Extraire les chaînes encodées
+            has_escapes = self._has_escapes(content)
+            if has_escapes:
+                content = self._decode_escapes(content)
+                result.add_step("Échappements", "Décodage des séquences \\xNN et \\uNNNN")
             encoded_strings = self._extract_encoded_strings(content)
             result.add_step("Extraction", f"Extraction de {len(encoded_strings)} chaînes encodées")
             
             # Étape 2: Décoder les chaînes
-            decoded_content = self._decode_strings(encoded_strings, content)
+            if has_escapes and not encoded_strings:
+                decoded_content = content
+            else:
+                decoded_content = self._decode_strings(encoded_strings, content)
             result.add_step("Décodage", "Décodage des chaînes extraites")
             
             # Étape 3: Nettoyer et formater
             cleaned_content = self._clean_content(decoded_content)
             result.add_step("Nettoyage", "Nettoyage et formatage du contenu")
             
-            if cleaned_content and len(cleaned_content) > 100:
+            if cleaned_content and (has_escapes or len(cleaned_content) > 100):
                 result.success = True
                 result.decoded_content = cleaned_content
                 result.metadata = {
@@ -157,7 +188,7 @@ class SimpleDecoder(BaseDecoder):
         
         # Si on a des parties décodées, les combiner
         if decoded_parts:
-            return '\\n'.join(decoded_parts)
+            return '\n'.join(decoded_parts)
         
         # Sinon, essayer d'extraire le contenu des fonctions document.write
         return self._extract_document_write_content(original_content)
@@ -211,14 +242,14 @@ class SimpleDecoder(BaseDecoder):
         matches = re.findall(write_pattern, content, re.IGNORECASE | re.DOTALL)
         
         if matches:
-            return '\\n'.join(matches)
+            return '\n'.join(matches)
         
         # Si pas de document.write direct, chercher dans les chaînes concaténées
         concat_pattern = r"['\"]([^'\"]*(?:script|html|div|function)[^'\"]*)['\"]"
         concat_matches = re.findall(concat_pattern, content, re.IGNORECASE)
         
         if concat_matches:
-            return '\\n'.join(concat_matches)
+            return '\n'.join(concat_matches)
         
         return content
     
@@ -228,22 +259,10 @@ class SimpleDecoder(BaseDecoder):
             return ""
         
         # Supprimer les caractères de contrôle
-        cleaned = re.sub(r'[\\x00-\\x08\\x0B\\x0C\\x0E-\\x1F\\x7F]', '', content)
-        
-        # Décoder les séquences d'échappement JavaScript
-        cleaned = cleaned.replace('\\\\n', '\\n')
-        cleaned = cleaned.replace('\\\\t', '\\t')
-        cleaned = cleaned.replace('\\\\r', '\\r')
-        cleaned = cleaned.replace('\\\\"', '"')
-        cleaned = cleaned.replace("\\\\'", "'")
+        cleaned = re.sub(r'[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]', '', content)
         
         # Nettoyer les espaces multiples
-        cleaned = re.sub(r'\\s+', ' ', cleaned)
-        
-        # Ajouter des retours à la ligne pour améliorer la lisibilité
-        cleaned = re.sub(r';(?!\\s*$)', ';\\n', cleaned)
-        cleaned = re.sub(r'\\{(?!\\s*$)', '{\\n', cleaned)
-        cleaned = re.sub(r'\\}(?!\\s*$)', '}\\n', cleaned)
+        cleaned = re.sub(r'[ \t]+', ' ', cleaned)
         
         return cleaned.strip()
 

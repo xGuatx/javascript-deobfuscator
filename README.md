@@ -13,13 +13,13 @@ A modular and scalable Python CLI tool for deobfuscating JavaScript code embedde
 
 ## Prerequisites
 
-- Python 3.7+
+- Python 3.11.5+ (needed by the patched `soupsieve` pinned in `requirements.txt`)
 
 ## Installation
 
 ```bash
 # Clone the repository
-git clone https://github.com/GuatX/javascript-deobfuscator.git
+git clone https://github.com/xGuatx/javascript-deobfuscator.git
 cd javascript-deobfuscator
 
 # Install dependencies
@@ -142,8 +142,8 @@ python deobfuscate.py hex_encoded.js
 
 **Output:**
 ```javascript
-var messages = ['Hello', 'World'];
-console.log(messages[0] + ' ' + messages[1]);
+var _0x1234=['Hello','World'];
+console['log'](_0x1234[0x0]+' '+_0x1234[0x1]);
 ```
 
 ### Example 2: Substitution Obfuscation
@@ -152,7 +152,7 @@ console.log(messages[0] + ' ' + messages[1]);
 ```javascript
 jurgtisr test() {
     dsgumert.write("Hello");
-    rsturn true;
+    vetuvr true;
 }
 ```
 
@@ -193,6 +193,9 @@ from js_deobfuscator.decoders.base import BaseDecoder, DecodingResult
 
 class CustomDecoder(BaseDecoder):
     """Custom decoder implementation."""
+
+    def __init__(self):
+        super().__init__("Custom_Decoder")
 
     def get_priority(self) -> int:
         return 70  # 0-100, higher = tried first

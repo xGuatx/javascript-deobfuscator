@@ -406,11 +406,6 @@ class AdvancedDecoder(BaseDecoder):
         cleaned = cleaned.replace('\\"', '"')
         cleaned = cleaned.replace("\\'", "'")
         
-        # Améliorer la lisibilité
-        cleaned = re.sub(r';(?!\s*[\n}])', ';\n', cleaned)
-        cleaned = re.sub(r'\{(?!\s*[\n}])', '{\n', cleaned)
-        cleaned = re.sub(r'\}(?!\s*[\n}])', '}\n', cleaned)
-        
         # Nettoyer les espaces multiples
         cleaned = re.sub(r' +', ' ', cleaned)
         cleaned = re.sub(r'\n\s*\n\s*\n', '\n\n', cleaned)

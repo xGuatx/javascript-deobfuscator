@@ -320,7 +320,7 @@ INDEX_HTML = '''<!DOCTYPE html>
 
         <footer>
             <p>JavaScript Deobfuscator &copy; 2024-2026 GuatX |
-               <a href="https://github.com/GuatX" target="_blank">GitHub</a>
+               <a href="https://github.com/xGuatx" target="_blank">GitHub</a>
             </p>
         </footer>
     </div>

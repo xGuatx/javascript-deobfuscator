@@ -68,7 +68,7 @@ class SubstitutionDecoder(BaseDecoder):
     def can_decode(self, content: str) -> bool:
         """Vérifie si le contenu peut être décodé par ce décodeur"""
         # Recherche de patterns spécifiques
-        patterns = ['gsrtirue', 'gawe', 'vetuvr', 'jurgtisr', 'wgvipt', 'httpw']
+        patterns = ['gsrtirue', 'gawe', 'vetuvr', 'jurgtisr', 'wgvipt', 'httpw', 'dsgumert', 'gsrwsle']
         
         matches = 0
         for pattern in patterns:
@@ -156,11 +156,6 @@ class SubstitutionDecoder(BaseDecoder):
         
         # Corriger les retours à la ligne multiples
         cleaned = re.sub(r'\n\s*\n\s*\n', '\n\n', cleaned)
-        
-        # Améliorer la lisibilité
-        cleaned = re.sub(r';(?!\s*[\n}])', ';\n', cleaned)
-        cleaned = re.sub(r'\{(?!\s*[\n}])', '{\n', cleaned)
-        cleaned = re.sub(r'(?<![\n\s])\}', '\n}', cleaned)
         
         return cleaned.strip()
 

@@ -32,32 +32,50 @@ class OutputFormatter:
         else:
             raise ValueError(f"Format non supporté: {format_type}")
     
+    # Chaînes et commentaires, à ne jamais modifier lors du formatage
+    _TOKENS = re.compile(
+        r'"(?:\\.|[^"\\\n])*"'
+        r"|'(?:\\.|[^'\\\n])*'"
+        r'|`(?:\\.|[^`\\])*`'
+        r'|/\*.*?\*/'
+        r'|(?<!:)//[^\n]*'
+        r'|.',
+        re.DOTALL
+    )
+    
     def _pretty_format(self, content: str) -> str:
         """Formate le code pour une meilleure lisibilité"""
         
-        # Nettoyer le contenu
-        formatted = content.strip()
+        parts = []
+        brackets = []
         
-        # Ajouter des retours à la ligne après les points-virgules
-        formatted = re.sub(r';(?!\s*$)', ';\\n', formatted)
-        
-        # Ajouter des retours à la ligne après les accolades ouvrantes
-        formatted = re.sub(r'\{(?!\s*$)', '{\\n', formatted)
-        
-        # Ajouter des retours à la ligne avant les accolades fermantes
-        formatted = re.sub(r'(?<!^)\}', '\\n}', formatted)
+        for token in self._TOKENS.findall(content.strip()):
+            if token in ('(', '{'):
+                brackets.append(token)
+            elif token in (')', '}') and brackets:
+                brackets.pop()
+            
+            if token == '{':
+                parts.append('{\n')
+            elif token == '}':
+                parts.append('\n}')
+            elif token == ';' and (not brackets or brackets[-1] != '('):
+                # Pas de coupure dans l'en-tête d'un for (;;)
+                parts.append(';\n')
+            else:
+                parts.append(token)
         
         # Indenter le code
-        formatted = self._indent_code(formatted)
+        formatted = self._indent_code(''.join(parts))
         
-        # Nettoyer les lignes vides multiples
-        formatted = re.sub(r'\\n\\s*\\n\\s*\\n', '\\n\\n', formatted)
+        # Supprimer les lignes vides ajoutées par le découpage
+        formatted = re.sub(r'\n\s*\n+', '\n', formatted)
         
-        return formatted
+        return formatted.strip()
     
     def _indent_code(self, content: str) -> str:
         """Ajoute une indentation au code JavaScript"""
-        lines = content.split('\\n')
+        lines = content.split('\n')
         indented_lines = []
         indent_level = 0
         
@@ -79,25 +97,34 @@ class OutputFormatter:
             if line.endswith('{'):
                 indent_level += 1
         
-        return '\\n'.join(indented_lines)
+        return '\n'.join(indented_lines)
     
     def _minify(self, content: str) -> str:
         """Minifie le code JavaScript"""
         
-        # Supprimer les commentaires
-        minified = re.sub(r'//.*$', '', content, flags=re.MULTILINE)
-        minified = re.sub(r'/\\*.*?\\*/', '', minified, flags=re.DOTALL)
+        parts = []
+        code = ''
         
-        # Supprimer les espaces multiples
-        minified = re.sub(r'\\s+', ' ', minified)
+        for token in self._TOKENS.findall(content) + ['']:
+            if len(token) == 1:
+                code += token
+                continue
+            if token.startswith(('//', '/*')):
+                # Supprimer les commentaires
+                code += ' '
+                continue
+            
+            # Supprimer les espaces inutiles, en gardant les retours à la ligne
+            # qui peuvent servir de fin d'instruction
+            code = re.sub(r'[ \t\r]*\n\s*', '\n', code)
+            code = re.sub(r'[ \t\r]+', ' ', code)
+            code = re.sub(r'([{(\[;,=])\s+', r'\1', code)
+            code = re.sub(r'\s+([})\];,=])', r'\1', code)
+            parts.append(code)
+            parts.append(token)
+            code = ''
         
-        # Supprimer les espaces autour des opérateurs
-        minified = re.sub(r'\\s*([{}();,=+\\-*/])\\s*', r'\\1', minified)
-        
-        # Supprimer les retours à la ligne inutiles
-        minified = minified.replace('\\n', '').replace('\\r', '')
-        
-        return minified.strip()
+        return ''.join(parts).strip()
     
     def format_report(self, result_data: Dict[str, Any]) -> str:
         """
@@ -182,7 +209,7 @@ class OutputFormatter:
         report_lines.append("")
         report_lines.append("=" * 60)
         
-        return "\\n".join(report_lines)
+        return "\n".join(report_lines)
     
     def format_analysis(self, analysis_data: Dict[str, Any]) -> str:
         """
@@ -228,7 +255,7 @@ class OutputFormatter:
                 score_pct = score * 100
                 lines.append(f"{decoder_name}: {score_pct:.1f}%")
         
-        return "\\n".join(lines)
+        return "\n".join(lines)
     
     def export_json(self, data: Dict[str, Any], pretty: bool = True) -> str:
         """

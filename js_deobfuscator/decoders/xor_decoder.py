@@ -72,7 +72,7 @@ class XORDecoder(MultiStageDecoder):
         """Priorité élevée pour les obfuscations XOR complexes"""
         return 80
     
-    def _extract_encoded_arrays(self, content: str) -> str:
+    def _extract_encoded_arrays(self, content: str) -> Dict[str, Any]:
         """Étape 1: Extraction des tableaux de chaînes encodées"""
         self.logger.debug("Extraction des tableaux encodés")
         
@@ -102,12 +102,12 @@ class XORDecoder(MultiStageDecoder):
                 
                 self.logger.debug(f"Tableau trouvé: {var_name} ({len(elements)} éléments, {len(hex_elements)} hex)")
         
-        # Retourner le contenu original avec les métadonnées ajoutées
-        return content
+        return {'content': content, 'arrays': arrays}
     
-    def _extract_decoder_function(self, content: str) -> Dict[str, Any]:
+    def _extract_decoder_function(self, data: Dict[str, Any]) -> Dict[str, Any]:
         """Étape 2: Extraction de la fonction de décodage"""
         self.logger.debug("Extraction de la fonction de décodage")
+        content = data['content']
         
         # Pattern pour trouver les fonctions de décodage
         decoder_patterns = [
@@ -131,12 +131,12 @@ class XORDecoder(MultiStageDecoder):
                     decoder_functions[func_name] = decoder_info
                     self.logger.debug(f"Fonction de décodage trouvée: {func_name}")
         
-        return {'decoder_functions': decoder_functions}
+        return {**data, 'decoder_functions': decoder_functions}
     
     def _analyze_decoder_function(self, func_body: str) -> Optional[Dict[str, Any]]:
         """Analyse une fonction de décodage pour extraire sa logique"""
         info = {
-            'uses_xor': '\\^' in func_body,
+            'uses_xor': '^' in func_body,
             'uses_parseint': 'parseInt' in func_body,
             'uses_fromcharcode': 'fromCharCode' in func_body,
             'uses_textdecoder': 'TextDecoder' in func_body,
@@ -161,7 +161,7 @@ class XORDecoder(MultiStageDecoder):
         """Étape 3: Décodage XOR du contenu"""
         self.logger.debug("Décodage XOR du contenu")
         
-        if 'arrays' not in data:
+        if not data.get('arrays'):
             raise ValueError("Aucun tableau encodé trouvé")
         
         decoded_strings = []
@@ -180,7 +180,10 @@ class XORDecoder(MultiStageDecoder):
                 except Exception as e:
                     self.logger.warning(f"Erreur lors du décodage de {hex_string[:20]}...: {e}")
         
-        return '\\n'.join(decoded_strings)
+        if not decoded_strings:
+            raise ValueError("Aucune chaîne décodée par XOR")
+        
+        return '\n'.join(decoded_strings)
     
     def _try_xor_decode(self, hex_string: str) -> Optional[str]:
         """Tente de décoder une chaîne hexadécimale avec différentes clés XOR"""
@@ -199,7 +202,7 @@ class XORDecoder(MultiStageDecoder):
             0x61, 0x62, 0x63, 0x64, 0x65, 0x66, 0x67, 0x68   # Lettres minuscules
         ]
         
-        for key in common_keys:
+        for key in common_keys + [k for k in range(1, 256) if k not in common_keys]:
             try:
                 decoded_bytes = bytes(b ^ key for b in hex_bytes)
                 decoded_string = decoded_bytes.decode('utf-8', errors='ignore')
@@ -261,7 +264,7 @@ class XORDecoder(MultiStageDecoder):
         self.logger.debug("Reconstruction du JavaScript")
         
         # Nettoyer et formater le contenu décodé
-        lines = decoded_content.split('\\n')
+        lines = decoded_content.split('\n')
         cleaned_lines = []
         
         for line in lines:
@@ -270,29 +273,7 @@ class XORDecoder(MultiStageDecoder):
                 cleaned_lines.append(line)
         
         # Rejoindre les lignes et ajouter une indentation basique
-        reconstructed = '\\n'.join(cleaned_lines)
-        
-        # Post-processing pour améliorer la lisibilité
-        reconstructed = self._format_javascript(reconstructed)
-        
-        return reconstructed
-    
-    def _format_javascript(self, content: str) -> str:
-        """Formate le JavaScript pour améliorer la lisibilité"""
-        
-        # Remplacements basiques pour améliorer la lisibilité
-        replacements = [
-            (r';([a-zA-Z])', r';\\n\\1'),  # Nouvelle ligne après ;
-            (r'\{([a-zA-Z])', r'{\\n  \\1'),  # Nouvelle ligne après {
-            (r'([a-zA-Z])\}', r'\\1\\n}'),  # Nouvelle ligne avant }
-            (r'\\n\\s*\\n', r'\\n'),  # Supprimer les lignes vides multiples
-        ]
-        
-        formatted = content
-        for pattern, replacement in replacements:
-            formatted = re.sub(pattern, replacement, formatted)
-        
-        return formatted
+        return '\n'.join(cleaned_lines)
     
     def decode(self, content: str) -> DecodingResult:
         """Décode le contenu JavaScript obfusqué avec XOR"""

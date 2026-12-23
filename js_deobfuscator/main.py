@@ -34,7 +34,7 @@ def setup_logging(verbose=False):
         level=level,
         format='%(asctime)s - %(name)s - %(levelname)s - %(message)s',
         handlers=[
-            logging.StreamHandler(sys.stdout)
+            logging.StreamHandler(sys.stderr)
         ]
     )
 
@@ -48,7 +48,7 @@ Exemples:
     python main.py input.html
     python main.py input.html -o output.js
     python main.py input.html -v --format pretty
-    python main.py input.html --decoder xor,hex
+    python main.py input.html --decoder xor,simple
         """
     )
     
@@ -120,6 +120,10 @@ def main():
         js_content = parser.extract_javascript(content)
         
         if not js_content:
+            # Pas de balise script : traiter le fichier comme du JavaScript brut
+            js_content = content
+        
+        if not js_content.strip():
             logger.warning("Aucun JavaScript trouvé dans le fichier")
             sys.exit(0)
         
@@ -154,7 +158,7 @@ def main():
             
             # Génération du rapport si demandé
             if args.report:
-                report_file = args.output.replace('.js', '_report.txt') if args.output else 'deobfuscation_report.txt'
+                report_file = os.path.splitext(args.output)[0] + '_report.txt' if args.output else 'deobfuscation_report.txt'
                 with open(report_file, 'w', encoding='utf-8') as f:
                     f.write(result.generate_report())
                 logger.info(f"Rapport généré: {report_file}")

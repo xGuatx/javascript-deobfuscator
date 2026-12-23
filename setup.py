@@ -16,8 +16,9 @@ setup(
     description="A modular JavaScript deobfuscator for security research and malware analysis",
     long_description=long_description,
     long_description_content_type="text/markdown",
-    url="https://github.com/GuatX/javascript-deobfuscator",
+    url="https://github.com/xGuatx/javascript-deobfuscator",
     packages=find_packages(exclude=["tests", "tests.*"]),
+    py_modules=["deobfuscate", "extract_iocs"],
     python_requires=">=3.7",
     install_requires=[
         "beautifulsoup4>=4.9.0",

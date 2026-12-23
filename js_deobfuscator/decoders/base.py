@@ -238,7 +238,7 @@ class MultiStageDecoder(BaseDecoder):
                 
                 stage_result = stage_func(current_content)
                 
-                if isinstance(stage_result, str):
+                if stage_result is not None:
                     current_content = stage_result
                     result.add_step(stage_name, f"Étape {stage_name} appliquée avec succès")
                 else:
